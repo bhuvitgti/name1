@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>スイーツタワーDX</title>
+<style>
+body { margin:0; background:#fff0f5; text-align:center; font-family:sans-serif;}
+canvas { background:#fffaf0; border:3px solid #333;}
+</style>
+</head>
+<body>
+
+<h1>🍨スイーツタワーDX</h1>
+<p>クリックでジャンプ！コンボでパフェを作ろう！</p>
+<canvas id="game" width="400" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// ===== 音 =====
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function beep(freq, time) {
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.connect(g); g.connect(audioCtx.destination);
+  o.frequency.value = freq;
+  o.start();
+  g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + time);
+  o.stop(audioCtx.currentTime + time);
+}
+
+// BGM（簡易ループ）
+function playBGM() {
+  let notes = [261, 329, 392, 523];
+  let i = 0;
+  setInterval(()=>{
+    beep(notes[i%notes.length], 0.2);
+    i++;
+  }, 400);
+}
+
+// ===== スイーツ =====
+const sweetsNormal = [
+ {color:"#ff4da6", sway:0.08, type:"ゼリー"},
+ {color:"#ffcc66", sway:0.04, type:"プリン"},
+ {color:"#fff", sway:0.02, type:"ケーキ"}
+];
+
+const sweetsWagashi = [
+ {color:"#d98c8c", sway:0.03, type:"大福"},
+ {color:"#c2a680", sway:0.05, type:"団子"}
+];
+
+let stack = [];
+let player = {x:200,y:500,vy:0,size:30};
+let gravity=0.5;
+let sway=0;
+let score=0;
+let gameOver=false;
+
+let comboType=null;
+let comboCount=0;
+
+function createSweet(y){
+  let list = score>=10 ? sweetsWagashi : sweetsNormal;
+  let t = list[Math.floor(Math.random()*list.length)];
+  return {
+    x:200, y:y, width:80, height:20,
+    tilt:(Math.random()-0.5)*t.sway,
+    color:t.color,
+    type:t.type
+  };
+}
+
+stack.push(createSweet(550));
+
+// ===== 更新 =====
+function update(){
+ if(gameOver) return;
+
+ player.vy+=gravity;
+ player.y+=player.vy;
+
+ for(let s of stack){
+  if(player.y+player.size>s.y &&
+     player.y+player.size<s.y+s.height &&
+     Math.abs(player.x-s.x)<s.width/2){
+
+    player.y=s.y-player.size;
+    player.vy=0;
+    sway+=s.tilt*5;
+
+    beep(400,0.1);
+
+    // コンボ判定
+    if(comboType===s.type){
+      comboCount++;
+    }else{
+      comboType=s.type;
+      comboCount=1;
+    }
+
+    // パフェ完成！
+    if(comboCount>=3){
+      score+=5;
+      comboCount=0;
+      beep(800,0.3);
+    }
+
+    if(s===stack[stack.length-1]){
+      stack.push(createSweet(s.y-40));
+      score++;
+    }
+  }
+ }
+
+ if(Math.abs(sway)>2){
+  gameOver=true;
+  beep(100,0.5);
+ }
+
+ player.x+=sway;
+
+ if(player.y>canvas.height){
+  gameOver=true;
+  beep(80,0.5);
+ }
+}
+
+// ===== 描画 =====
+function drawSweet(s){
+ ctx.save();
+ ctx.translate(s.x,s.y);
+ ctx.rotate(s.tilt+sway*0.05);
+ ctx.fillStyle=s.color;
+ ctx.fillRect(-s.width/2,0,s.width,s.height);
+ ctx.strokeRect(-s.width/2,0,s.width,s.height);
+ ctx.restore();
+}
+
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ // 和菓子ゾーン表示
+ if(score>=10){
+   ctx.fillStyle="rgba(255,200,200,0.2)";
+   ctx.fillRect(0,0,canvas.width,canvas.height);
+ }
+
+ for(let s of stack) drawSweet(s);
+
+ ctx.fillStyle="#ff99cc";
+ ctx.beginPath();
+ ctx.arc(player.x,player.y,15,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#000";
+ ctx.fillText("スコア:"+score,10,20);
+ ctx.fillText("コンボ:"+comboCount,10,40);
+
+ if(gameOver){
+   ctx.font="30px sans-serif";
+   ctx.fillStyle="red";
+   ctx.fillText("ゲームオーバー",80,300);
+ }
+}
+
+function loop(){
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+
+// ===== 操作 =====
+canvas.addEventListener("click",()=>{
+ if(audioCtx.state==="suspended") audioCtx.resume();
+
+ if(gameOver){
+   location.reload();
+ }else if(player.vy===0){
+   player.vy=-10;
+   beep(600,0.1);
+ }
+});
+
+// BGM開始
+playBGM();
+loop();
+
+</script>
+</body>
+</html>
